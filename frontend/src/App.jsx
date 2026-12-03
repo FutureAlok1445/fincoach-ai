@@ -136,20 +136,35 @@ async function streamClaude(system, messages, onChunk, abortRef) {
   return currentText;
 }
 
-async function askClaude(system, user) {
-  const promptStr = system + "\n\nUser: " + user;
-  
-  try {
-    const fullResponse = await multiModelAI(promptStr, true);
-    return JSON.parse(fullResponse.replace(/```json|```/g, "").trim());
-  } catch (e) {
-    console.error("Failed to parse JSON or models failed", e);
-    if (system.includes("analyzer")) {
-      return {"type":"impulsive","label":"High risk","title":"Puter AI Failed","description":"API call to puter.js failed or returned invalid JSON data. " + e.message};
-    } else {
-      return [{type:"danger",icon:"🚨",text:"Puter AI API Failed",category:"System",urgency:"High"}];
-    }
-  }
+async function askClaude(system, user, isValid) {
+  const response = await multiModelAI(system + "\n\nUser: " + user, true);
+  const data = JSON.parse(response.replace(/```json|```/g, "").trim());
+  if (!isValid(data)) throw new Error("Unexpected AI response format");
+  return data;
+}
+
+function hasTextFields(value, fields) {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    && fields.every(field => typeof value[field] === "string" && value[field].trim());
+}
+
+function isPersonality(value) {
+  return hasTextFields(value, ["label", "title", "description"])
+    && ["impulsive", "smart", "saver", "cautious"].includes(value.type);
+}
+
+function isInsights(value) {
+  return Array.isArray(value) && value.every(item =>
+    hasTextFields(item, ["icon", "text", "category", "urgency"])
+    && ["danger", "warning", "positive", "info"].includes(item.type)
+  );
+}
+
+function isAlerts(value) {
+  return Array.isArray(value) && value.every(item =>
+    hasTextFields(item, ["icon", "title", "body"])
+    && ["danger", "warning", "ok"].includes(item.severity)
+  );
 }
 
 // ── FINANCIAL DATA ───────────────────────────────────────────
@@ -348,7 +363,7 @@ const PICO = {impulsive:"🔥",smart:"⚡",saver:"🏦",cautious:"🛡️"};
 
 const PersonalityCard = ({ data, loading }) => {
   if (loading) return <div className="loader"><div className="spin"/>Analyzing your spending profile…</div>;
-  if (!data) return null;
+  if (!data) return <div className="card-pad" role="status">AI personality analysis is unavailable.</div>;
   const c = PCFG[data.type] || PCFG.impulsive;
   return (
     <div className="pcard fu">
@@ -373,11 +388,13 @@ const InsightsPanel = ({ insights, loading }) => (
     <div className="card-pad" style={{paddingBottom:12}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:14}}>
         <div className="card-title" style={{marginBottom:0}}>AI Insights</div>
-        <span className="badge badge-blue" style={{fontSize:10}}>Live</span>
+        {!loading && insights?.length > 0 && <span className="badge badge-blue" style={{fontSize:10}}>Live</span>}
       </div>
       {loading
         ? <div className="loader"><div className="spin"/>Analyzing your patterns…</div>
-        : insights.map((ins,i)=>(
+        : insights === null
+          ? <div role="status">AI insights are unavailable.</div>
+          : insights.map((ins,i)=>(
             <div key={i} className={`ins-item ${ins.type} fu`} style={{animationDelay:`${i*0.07}s`}}>
               <span className="ins-icon">{ins.icon}</span>
               <div>
@@ -579,24 +596,15 @@ const AICoachPage = () => {
   useEffect(()=>{
     askClaude(
       "Financial personality analyzer. Return ONLY valid JSON, no markdown.",
-      `Return: {"type":"impulsive","label":"High risk","title":"Impulsive Spender","description":"2 specific sentences with real numbers."}\nTypes: impulsive, smart, saver, cautious\n${FIN}`
-    ).then(d=>{setPersonality(d);setPLoad(false);}).catch(()=>{
-      setPersonality({type:"impulsive",label:"High risk",title:"Impulsive Spender",description:"Dining budget exceeded for 3 straight months, with 73% of purchases after 9 PM. Late-night Amazon orders averaged Rs. 2,300 this week alone."});
-      setPLoad(false);
-    });
+      `Return: {"type":"impulsive","label":"High risk","title":"Impulsive Spender","description":"2 specific sentences with real numbers."}\nTypes: impulsive, smart, saver, cautious\n${FIN}`,
+      isPersonality
+    ).then(setPersonality).catch(() => setPersonality(null)).finally(() => setPLoad(false));
     askClaude(
       "Financial insights generator. Return ONLY a valid JSON array, no markdown.",
       `Return 4 insights: [{"type":"danger","icon":"🍔","text":"specific with numbers","category":"CATEGORY","urgency":"urgency"},...]
-Types: danger, warning, positive, info\n${FIN}`
-    ).then(d=>{setInsights(Array.isArray(d)?d:[]);setILoad(false);}).catch(()=>{
-      setInsights([
-        {type:"danger",icon:"🍔",text:"Dining at Rs. 14,200 — 58% over your Rs. 9,000 budget. 11 Swiggy orders this month at Rs. 450 avg.",category:"Food & Dining",urgency:"Critical"},
-        {type:"warning",icon:"⚠️",text:"Rs. 4,500 unrecognized charge at 2:34 AM. Verify immediately or dispute the transaction.",category:"Security",urgency:"Review now"},
-        {type:"positive",icon:"🛒",text:"Groceries down 23% vs last month. Your meal-prep habit saved you Rs. 1,300.",category:"Groceries",urgency:"Positive trend"},
-        {type:"info",icon:"📈",text:"No SIP this month. Rs. 5,000/month in an index fund today = Rs. 6.2L in 10 years at 12% CAGR.",category:"Investments",urgency:"Opportunity"},
-      ]);
-      setILoad(false);
-    });
+Types: danger, warning, positive, info\n${FIN}`,
+      isInsights
+    ).then(setInsights).catch(() => setInsights(null)).finally(() => setILoad(false));
   },[]);
 
   return (
@@ -649,29 +657,21 @@ const AlertsPage = () => {
     askClaude(
       "Financial risk alert system. Return ONLY valid JSON array, no markdown.",
       `Generate 5 alerts: [{"severity":"danger","icon":"🚨","title":"title","body":"specific body with numbers"},...]
-Severity: danger, warning, ok. Include 1 ok.\n${FIN}`
-    ).then(d=>{setAlerts(Array.isArray(d)?d:[]);setALoad(false);}).catch(()=>{
-      setAlerts([
-        {severity:"danger",icon:"🚨",title:"Dining budget exceeded",body:"Rs. 14,200 spent vs Rs. 9,000 budget — 58% over with 12 days left. Consider pausing restaurant spending."},
-        {severity:"danger",icon:"⚠️",title:"Suspicious transaction",body:"Rs. 4,500 at 2:34 AM from an unrecognized merchant. Verify this charge or dispute it immediately."},
-        {severity:"warning",icon:"📉",title:"Low savings rate",body:"Only 13.5% saved this month vs 30% recommended. Emergency fund covers just 1.8 months."},
-        {severity:"warning",icon:"📅",title:"Weekend spending spike",body:"3.4× higher than weekdays, adding Rs. 8,500 in unplanned monthly costs for 6 weeks running."},
-        {severity:"ok",icon:"✅",title:"Salary credited",body:"Rs. 85,000 received from ACME Corp. Groceries also down 23% — your meal-prep habit is working."},
-      ]);
-      setALoad(false);
-    });
+Severity: danger, warning, ok. Include 1 ok.\n${FIN}`,
+      isAlerts
+    ).then(setAlerts).catch(() => setAlerts(null)).finally(() => setALoad(false));
   },[]);
 
-  useEffect(()=>{load();},[]);
+  useEffect(()=>{load();},[load]);
 
   return (
     <div className="container">
       <div className="ph" style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
         <div>
           <div className="ptitle">Alerts</div>
-          <div className="psub">{alerts.filter(a=>a.severity==="danger").length} critical · {alerts.filter(a=>a.severity==="warning").length} warnings</div>
+          {!aLoad && alerts && <div className="psub">{alerts.filter(a=>a.severity==="danger").length} critical · {alerts.filter(a=>a.severity==="warning").length} warnings</div>}
         </div>
-        <button onClick={load} style={{padding:"8px 16px",background:"#fff",border:"1px solid #e5e7eb",borderRadius:9,fontSize:13,fontFamily:"Inter,sans-serif",fontWeight:500,color:"#374151",cursor:"pointer"}}>
+        <button onClick={load} disabled={aLoad} style={{padding:"8px 16px",background:"#fff",border:"1px solid #e5e7eb",borderRadius:9,fontSize:13,fontFamily:"Inter,sans-serif",fontWeight:500,color:"#374151",cursor:"pointer"}}>
           Refresh
         </button>
       </div>
@@ -679,10 +679,14 @@ Severity: danger, warning, ok. Include 1 ok.\n${FIN}`
         <div>
           <ForecastBar/>
           <div style={{marginTop:16}}>
-            <div className="section-label">{alerts.length} Active Alerts</div>
+            <div className="section-label">Active Alerts</div>
             {aLoad
               ? <div className="card"><div className="card-pad"><div className="loader"><div className="spin"/>Generating alerts…</div></div></div>
-              : alerts.map((a,i)=><AlertCard key={i} a={a}/>)
+              : alerts === null
+                ? <div className="card"><div className="card-pad" role="status">AI alerts are unavailable. Select Refresh to retry.</div></div>
+                : alerts.length === 0
+                  ? <div className="card"><div className="card-pad" role="status">No active alerts.</div></div>
+                  : alerts.map((a,i)=><AlertCard key={i} a={a}/>)
             }
           </div>
         </div>
