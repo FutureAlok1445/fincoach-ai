@@ -522,10 +522,14 @@ const AddTransactionForm = ({onAdd}) => {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [errors, setErrors] = useState({});
+  const maxAmount = 10000000;
   const set=(k,v)=>{ setForm(p=>({...p,[k]:v})); setErrors(p=>({...p,[k]:null})); };
   const validate=()=>{
     const e={};
-    if(!form.amount||isNaN(form.amount)||+form.amount<=0) e.amount="Enter a valid amount";
+    const amount = Number(form.amount);
+    if(!form.amount||!Number.isFinite(amount)||amount<=0) e.amount="Enter a valid amount";
+    else if(amount>maxAmount) e.amount="Amount must be Rs. 1 crore or less";
+    else if(Math.round(amount*100)!==amount*100) e.amount="Use no more than 2 decimal places";
     if(!form.category) e.category="Select a category";
     setErrors(e); return !Object.keys(e).length;
   };
@@ -548,7 +552,7 @@ const AddTransactionForm = ({onAdd}) => {
           <label className="flbl">Amount</label>
           <div className="amtw">
             <span className="apfx">Rs.</span>
-            <input type="number" className={`finp${errors.amount?" err":""}`} placeholder="0.00" value={form.amount} onChange={e=>set("amount",e.target.value)}/>
+            <input type="number" min="0.01" max={maxAmount} step="0.01" className={`finp${errors.amount?" err":""}`} placeholder="0.00" value={form.amount} onChange={e=>set("amount",e.target.value)}/>
           </div>
           {errors.amount&&<div className="ferr">{errors.amount}</div>}
         </div>
