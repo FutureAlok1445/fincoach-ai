@@ -724,14 +724,18 @@ export default function App() {
   const [isConnecting, setIsConnecting] = useState(false);
 
   useEffect(() => {
+    let isChecking = false;
     const checkAuth = async () => {
-      if (window.puter) {
-        try {
-          const signedIn = await window.puter.auth.isSignedIn();
-          setIsAiConnected(signedIn);
-        } catch (e) {
-          console.error("Auth check failed", e);
-        }
+      if (!window.puter || isChecking) return;
+      isChecking = true;
+      try {
+        const signedIn = await window.puter.auth.isSignedIn();
+        setIsAiConnected(signedIn);
+      } catch (e) {
+        console.error("Auth check failed", e);
+        setIsAiConnected(false);
+      } finally {
+        isChecking = false;
       }
     };
     const timer = setInterval(checkAuth, 3000);
