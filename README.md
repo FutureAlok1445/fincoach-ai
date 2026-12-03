@@ -4,7 +4,7 @@ An AI-powered personal financial coaching agent for Indian gig workers and freel
 
 ## Team Setup Instructions
 
-### Pre-requisites
+### Prerequisites
 - Node.js (v18+)
 - Python 3.9+
 - Git
@@ -19,7 +19,7 @@ An AI-powered personal financial coaching agent for Indian gig workers and freel
 2. `python -m venv venv`
 3. Activate venv: `source venv/bin/activate` (Mac/Linux) or `venv\Scripts\activate` (Windows)
 4. `pip install -r requirements.txt`
-5. Copy `.env.example` to `.env` and fill the keys.
+5. Copy `.env.example` to `.env` and fill in the keys.
 6. `uvicorn main:app --reload`
 
 Prompt 1:
@@ -36,8 +36,8 @@ Inputs to consider: Current news, stock prices, latest tax laws (e.g., 80C limit
 
 Logic:
 
-If user asks "What was my last spend?", Return: NO (This is internal data).
-If user asks "Is it a good time to buy gold?" or "What are the new tax slabs for 2025?", Return: YES: <search query>.
+If the user asks "What was my last spend?", Return: NO (This is internal data).
+If the user asks "Is it a good time to buy gold?" or "What are the new tax slabs for 2025?", Return: YES: <search query>.
 Constraint: Return ONLY "YES: [query]" or "NO". No explanation.
 
 2. The Main Advisor Prompt (The Personality)
@@ -107,7 +107,7 @@ User Query
 Agentic Router
 DuckDuckGo ToolTax Limits, Prices, News
 Prompt Injection
-UPI Statement InjectionReal Transaction Data
+UPI Statement Injection Real Transaction Data
 Multi-Model Resilience
 GPT-4o
 Claude 3.5
@@ -116,7 +116,7 @@ JSON/Text Parser
 AI Chat
 Insights Engine
 Layer 2: Tool Execution (Real-time Search)
-If real-time info is needed, the Agent autonomously executes a Web Search Tool. It fetches snippets, analyzes them, and prepared a "Search Context" for the LLM.
+If real-time info is needed, the Agent autonomously executes a Web Search Tool. It fetches snippets, analyzes them, and prepares a "Search Context" for the LLM.
 
 Layer 3: Financial Context Synthesis
 The system injects the user's specific financial profile (Income, Monthly Burn, Savings Rate, Suspicious Charges) into the prompt. This ensures the advice isn't generic—it's personalized.
